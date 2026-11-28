@@ -136,26 +136,82 @@ export function classifyAskFallback(transcript: string): AskPlan {
 /** Heuristic: is this a question (ask) vs a bookkeeping command? */
 export function looksLikeQuestion(transcript: string): boolean {
   const t = transcript.toLowerCase().trim();
+
+  // Explicit sale / restock / payment commands win over question heuristics.
+  // e.g. "Aaj maine 5 kg apple beche... Nandan ko payment baad mein"
+  if (looksLikeCommand(t)) return false;
+
   if (/[?]/.test(t)) return true;
+
+  // Clear question shapes
   if (
-    /^(aaj|kitna|kitne|kya|kaun|kise|pending|udhaar|baaki|stock|inventory|hisab|summary|batao|batana|dikhao|tell|how|what|who)/i.test(
+    /\b(aaj ka (kya )?hisab|kya hisab|kitna (hai|baaki|pending)|kitne (beche|becha|liye)|kise kise|kaun kaun|batao|batana|dikhao|summary|overview)\b/i.test(
       t
     )
   ) {
-    // But "Ganesh ko ..." sales usually start with a name + ko
-    if (/^\s*[a-z\u0900-\u097F]+\s+ko\b/i.test(t) && !/[?]/.test(t)) {
-      // could still be question: "Ganesh ka baaki kitna"
-      if (/ka\s+(baaki|pending|hisab)|kitna|kitne/.test(t)) return true;
+    return true;
+  }
+
+  if (
+    /^(kitna|kitne|kya|kaun|kise|pending|udhaar|baaki|stock|inventory|hisab|summary|batao|batana|dikhao|tell|how|what|who)\b/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+
+  // "Aaj ka ..." questions only — plain "Aaj maine..." is a command (handled above)
+  if (/^aaj\b/.test(t) && /\b(hisab|kitna|kitne|kya|pending|summary)\b/.test(t)) {
+    return true;
+  }
+
+  return false;
+}
+
+function looksLikeCommand(t: string): boolean {
+  // Vendor narrating a sale they made
+  if (
+    /\b(maine|humne|maine aaj|aaj maine)\b/.test(t) &&
+    /\b(beche|becha|bech[ei]|diya|diye|gaye|liya|liye|bik[ae]|sold)\b/.test(t)
+  ) {
+    return true;
+  }
+
+  // Buyer + sale/payment phrasing
+  if (
+    /\bko\b/.test(t) &&
+    /\b(diya|diye|gaye|liya|liye|beche|becha|payment|udhaar|baad mein|hisaab se|hisab se)\b/.test(
+      t
+    )
+  ) {
+    // Exception: "X ka baaki kitna" / "X ko kitna dena"
+    if (/\b(kitna|kitne|kya|batao)\b/.test(t) && !/\b\d+\b/.test(t)) {
       return false;
     }
     return true;
   }
+
+  // Qty + rate sale pattern: "5 kg apple ... ₹10/kg"
   if (
-    /\b(kitna|kitne|kya hisab|beche|becha|pending|udhaar|stock mein)\b/i.test(t) &&
-    !/\bko\b.*\b(diya|gaye|liya|kar diya)\b/i.test(t)
+    /\b\d+(\.\d+)?\s*(kg|liter|litre|peti|crate|box|bunch)\b/.test(t) &&
+    /(₹|rs\.?|rupaye|\/\s*kg|hisaab se|hisab se)/i.test(t)
   ) {
     return true;
   }
+
+  // Restock
+  if (
+    /\b(inventory|stock)\b/.test(t) &&
+    /\b(badhao|add|improve|aur|plus|\+)\b/.test(t)
+  ) {
+    return true;
+  }
+
+  // Pure payment received
+  if (/\bne\b/.test(t) && /\b(de diya|payment|jama|paid)\b/.test(t)) {
+    return true;
+  }
+
   return false;
 }
 
