@@ -138,7 +138,7 @@ export default function OnboardPage() {
   if (!username) return null;
 
   return (
-    <div className="mandi-phone overflow-y-auto px-5 py-8">
+    <div className="mandi-phone mandi-phone-scroll px-5 py-8 pb-10">
       <p className="font-[family-name:var(--font-display)] text-3xl text-[var(--mandi-green)]">
         MANDI
       </p>
@@ -216,7 +216,7 @@ export default function OnboardPage() {
       ) : null}
 
       {step === 2 ? (
-        <section className="mt-8">
+        <section className="mt-8 flex min-h-0 flex-1 flex-col">
           <h1 className="text-2xl font-bold">Stock kya hai?</h1>
           <p className="mt-1 text-sm text-[var(--mandi-muted)]">
             Commodity chuno aur abhi kitna stock hai woh likho
@@ -251,9 +251,6 @@ export default function OnboardPage() {
                 const v = resolveCommodity(customItem);
                 if (!v || v === "unknown") return;
                 toggleCommodity(v);
-                if (!selected.includes(v)) {
-                  /* toggled on via toggleCommodity */
-                }
                 setCustomItem("");
               }}
               className="h-12 rounded-xl bg-[var(--mandi-chip)] px-4 font-semibold"
@@ -262,7 +259,7 @@ export default function OnboardPage() {
             </button>
           </div>
 
-          <div className="mt-5 space-y-3">
+          <div className="mt-5 space-y-3 pb-28">
             {selected.map((c) => (
               <div
                 key={c}
@@ -298,29 +295,31 @@ export default function OnboardPage() {
           </div>
 
           {error ? (
-            <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
             </p>
           ) : null}
 
-          <div className="mt-6 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="btn-secondary h-14 flex-1 rounded-2xl"
-            >
-              Peeche
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={finish}
-              className="btn-primary h-14 flex-1 rounded-2xl"
-            >
-              <span className="text-white">
-                {saving ? "Saving..." : "Bol pe jao"}
-              </span>
-            </button>
+          <div className="sticky bottom-0 z-10 -mx-5 mt-auto border-t border-[var(--mandi-border)] bg-[var(--mandi-bg)]/95 px-5 py-3 backdrop-blur">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="btn-secondary h-14 flex-1 rounded-2xl"
+              >
+                Peeche
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={finish}
+                className="btn-primary h-14 flex-1 rounded-2xl"
+              >
+                <span className="text-white">
+                  {saving ? "Saving..." : "Bol pe jao"}
+                </span>
+              </button>
+            </div>
           </div>
         </section>
       ) : null}

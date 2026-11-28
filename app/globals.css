@@ -76,6 +76,14 @@ button {
   position: relative;
 }
 
+/* Full-page flows (login/onboard) — must scroll inside the phone frame */
+.mandi-phone.mandi-phone-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
 @media (min-width: 480px) {
   body {
     background:

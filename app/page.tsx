@@ -77,7 +77,7 @@ export default function EntryPage() {
   }
 
   return (
-    <div className="mandi-phone justify-center overflow-y-auto px-5 py-10">
+    <div className="mandi-phone mandi-phone-scroll justify-center px-5 py-10">
       <div className="anim-fade-up mb-10">
         <p className="font-[family-name:var(--font-display)] text-5xl tracking-tight text-[var(--mandi-green)]">
           MANDI
