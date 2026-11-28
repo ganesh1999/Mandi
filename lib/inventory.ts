@@ -51,12 +51,16 @@ export async function upsertInventoryStock(
   return col.findOne({ username, commodity });
 }
 
+export type AdjustInventoryResult =
+  | { ok: true; item: InventoryDoc; warning?: string }
+  | { ok: false; item: InventoryDoc | null; warning: string };
+
 export async function adjustInventory(
   username: string,
   commodityRaw: string,
   delta: number,
   unit?: string
-): Promise<{ ok: true; item: InventoryDoc; warning?: undefined } | { ok: false; warning: string; item: null }> {
+): Promise<AdjustInventoryResult> {
   const commodity = resolveCommodity(commodityRaw);
   const col = await inventory();
   const now = new Date();
@@ -102,10 +106,12 @@ export async function adjustInventory(
     }
   );
 
-  const item = {
-    ...existing,
+  const item: InventoryDoc = {
+    username: existing.username,
+    commodity: existing.commodity,
     quantity: next,
     updatedAt: now,
+    createdAt: existing.createdAt,
     unit: unit || existing.unit,
   };
 
