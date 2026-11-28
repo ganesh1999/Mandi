@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MANDI
 
-## Getting Started
+**Modern Agri-Network for Digital Invoicing**
 
-First, run the development server:
+Voice-first bookkeeping for Indian fruit & flower wholesale vendors.
+
+**Phase 1 (this build):** username → onboard → Wispr Flow dictation textbox → LLM parse → save to MongoDB → dashboard / ledger.
+
+**Phase 2 (next):** natural-language Q&A chatbot over the same DB.
+
+## Stack
+
+- Next.js 16 (App Router) — FE + API
+- MongoDB Atlas free tier
+- Wispr Flow (desktop Caps Lock dictation) for speech-to-text into a textbox
+- OpenAI `gpt-4o-mini` for sale/payment extraction
+- Deploy target: Vercel Hobby
+
+## Setup
+
+1. Copy env file:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.local.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. Fill in:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `MONGODB_URI` — Atlas connection string (DB name `mandi` is set in code)
+- `OPENAI_API_KEY` — for LLM parse
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. In Atlas: allow your IP (or `0.0.0.0/0` for hackathon) and create a user.
 
-## Learn More
+4. Run:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Enter a **username** (no password)
+- Or tap **Load demo data (@demo)** to seed sample sales
 
-## Deploy on Vercel
+## Voice flow
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Home → focus the textbox
+2. Press **Caps Lock** (Wispr Flow) and speak Hinglish, e.g.  
+   `Ramesh ko 5 peti kela, 400 rupaye peti ke hisaab se diya. Payment baad mein karega.`
+3. Tap **Hisab nikaalo** (or Ctrl+Enter)
+4. Confirm card → **Haan, save**
+5. Dashboard / Ledger update
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## API map
+
+| Route | Purpose |
+|-------|---------|
+| `GET/POST /api/vendor` | Vendor profile by username |
+| `POST /api/voice/parse` | Dictated text → structured sale/payment |
+| `GET/POST /api/transactions` | Ledger CRUD |
+| `GET /api/dashboard` | Today’s summary |
+| `POST /api/seed` | Demo fruit/flower data |
+
+## Notes
+
+- Identity = `username` in `localStorage` (`mandi_username`)
+- Browser TTS speaks confirmations (`hi-IN`)
+- Without `OPENAI_API_KEY`, parse falls back to a simple Hinglish regex
+- Speech-to-text is handled by Wispr Flow outside the app (no Whisper API)

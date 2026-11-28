@@ -1,26 +1,228 @@
 @import "tailwindcss";
 
+/* Always light — ignore OS dark mode (unreadable text otherwise) */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light only;
+  --background: #f3f6ef;
+  --foreground: #142018;
+  --mandi-bg: #f3f6ef;
+  --mandi-surface: #ffffff;
+  --mandi-ink: #142018;
+  --mandi-muted: #3d4a38;
+  --mandi-green: #246334;
+  --mandi-green-deep: #1a4a26;
+  --mandi-amber: #b8860b;
+  --mandi-chip: #e4eedc;
+  --mandi-border: #c5d4bc;
+  --mandi-danger: #9f1d14;
+  --mandi-nav-h: 4.25rem;
+  --mandi-header-h: 4rem;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-body);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light only;
+  background: #0f1a12;
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(ellipse 120% 80% at 10% -10%, #dff0c8 0%, transparent 55%),
+    radial-gradient(ellipse 90% 60% at 100% 0%, #ffe9b5 0%, transparent 45%),
+    var(--mandi-bg);
+  color: var(--mandi-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  min-height: 100%;
+  min-height: 100dvh;
+  height: 100%;
+}
+
+/* Form controls stay light; do NOT force button color (breaks green CTAs) */
+input,
+textarea,
+select {
+  color-scheme: light;
+  color: var(--mandi-ink);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #6b7a64;
+  opacity: 1;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Mobile app frame */
+.mandi-phone {
+  width: 100%;
+  max-width: 28rem;
+  height: 100dvh;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--mandi-bg);
+  color: var(--mandi-ink);
+  overflow: hidden;
+  position: relative;
+}
+
+@media (min-width: 480px) {
+  body {
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, #2f6b3a33 0%, transparent 50%),
+      #0f1a12;
+  }
+
+  .mandi-phone {
+    margin-block: 1.25rem;
+    height: min(52rem, calc(100dvh - 2.5rem));
+    border-radius: 1.75rem;
+    border: 1px solid #2a3d2e;
+    box-shadow:
+      0 0 0 8px #1a281c,
+      0 25px 50px -12px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* Animations */
+@keyframes mandi-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mandi-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mandi-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes mandi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mandi-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.anim-fade-up {
+  animation: mandi-fade-up 0.35s ease-out both;
+}
+
+.anim-fade-in {
+  animation: mandi-fade-in 0.25s ease-out both;
+}
+
+.anim-delay-1 {
+  animation-delay: 0.06s;
+}
+
+.anim-delay-2 {
+  animation-delay: 0.12s;
+}
+
+.anim-delay-3 {
+  animation-delay: 0.18s;
+}
+
+.anim-pulse-soft {
+  animation: mandi-pulse-soft 1.4s ease-in-out infinite;
+}
+
+.anim-spin {
+  animation: mandi-spin 0.8s linear infinite;
+}
+
+.anim-toast {
+  animation: mandi-toast-in 0.3s ease-out both;
+}
+
+.btn-primary {
+  background: var(--mandi-green);
+  color: #ffffff !important;
+  font-weight: 600;
+  transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+}
+
+.btn-secondary {
+  background: #ffffff;
+  color: var(--mandi-ink) !important;
+  border: 1px solid var(--mandi-border);
+  font-weight: 600;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--mandi-chip);
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root,
+  html,
+  body {
+    color-scheme: light only;
+  }
+
+  input,
+  textarea,
+  select {
+    background-color: #ffffff;
+    color: var(--mandi-ink);
+    border-color: var(--mandi-border);
+  }
 }
