@@ -12,7 +12,7 @@ Voice-first bookkeeping for Indian fruit & flower wholesale vendors.
 
 - Next.js 16 (App Router) — FE + API
 - MongoDB Atlas free tier
-- Wispr Flow (desktop Caps Lock dictation) for speech-to-text into a textbox
+- Wispr Flow (desktop hold-to-talk dictation) for speech-to-text into a textbox
 - OpenAI `gpt-4o-mini` for sale/payment extraction
 - Deploy target: Vercel Hobby
 
@@ -46,7 +46,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Voice flow
 
 1. Home → focus the textbox
-2. Press **Caps Lock** (Wispr Flow) and speak Hinglish, e.g.  
+2. Hold to talk (Wispr Flow) and speak Hinglish, e.g.  
    `Ramesh ko 5 peti kela, 400 rupaye peti ke hisaab se diya. Payment baad mein karega.`
 3. Tap **Hisab nikaalo** (or Ctrl+Enter)
 4. Confirm card → **Haan, save**
