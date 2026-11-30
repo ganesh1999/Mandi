@@ -12,20 +12,51 @@ Voice-first bookkeeping for Indian fruit, flower, and dairy wholesale vendors. S
 
 | Requirement | Notes |
 |-------------|--------|
-| **Node.js 20+** | For running the app |
-| **MongoDB Atlas** (or local MongoDB) | Database |
+| **Docker Desktop** (or Docker Engine + Compose) | Easiest way to run app + MongoDB |
 | **OpenAI API key** | For parsing speech into sales / answers |
 | **Wispr Flow** | Speech-to-text (outside the browser). Install on **Windows PC**, **Mac**, or **mobile** — [wisprflow.ai](https://wisprflow.ai) / your store listing |
 
 > MANDI does **not** record audio itself. Wispr Flow turns your speech into text in the page textbox. Without Wispr Flow installed and working on your device, voice entry will not work.
 
-### App setup
+### Option A — Docker Compose (recommended)
+
+Starts **MANDI** on port `3000` and a local **MongoDB** on port `27017`.
 
 ```bash
-# 1. Clone / open the project, then install deps
-npm install
+# 1. Copy env and set your OpenAI key
+cp .env.example .env
+# Edit .env → OPENAI_API_KEY=sk-...
 
-# 2. Create env file
+# 2. Build and start (app + mongo)
+docker compose up --build
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+Useful commands:
+
+```bash
+# Run in the background
+docker compose up --build -d
+
+# Stop
+docker compose down
+
+# Stop and wipe Mongo data volume
+docker compose down -v
+
+# View app logs
+docker compose logs -f app
+```
+
+Compose sets `MONGODB_URI=mongodb://mongo:27017/mandi` for the app automatically. You only need `OPENAI_API_KEY` in `.env`.
+
+### Option B — Local Node (no Docker)
+
+Needs **Node.js 20+** and MongoDB Atlas (or your own Mongo).
+
+```bash
+npm install
 cp .env.local.example .env.local
 ```
 
@@ -36,16 +67,15 @@ MONGODB_URI=mongodb+srv://USER:PASSWORD@cluster.mongodb.net/mandi?retryWrites=tr
 OPENAI_API_KEY=sk-...
 ```
 
-In MongoDB Atlas: allow your IP (or `0.0.0.0/0` for a hackathon) and create a DB user.
+In Atlas: allow your IP (or `0.0.0.0/0` for a hackathon) and create a DB user.
 
 ```bash
-# 3. Start the app
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-First visit:
+### First visit
 
 1. Enter a **username** (no password)
 2. Complete onboard (language, business, commodities)
@@ -128,11 +158,12 @@ Say who bought what, quantity, rate, and whether they paid.
 
 ## Stack (for developers)
 
-- Next.js 16 (App Router) — frontend + API
-- MongoDB — vendors, buyers, transactions, inventory
+- Next.js 16 (App Router) — frontend + API (`output: "standalone"` for Docker)
+- MongoDB — vendors, buyers, transactions, inventory (Compose service `mongo`, or Atlas)
 - Wispr Flow — speech → text into the textbox
 - OpenAI `gpt-4o-mini` — parse + ask
-- Deploy target: Vercel
+- Docker Compose — `Dockerfile` + `docker-compose.yml`
+- Deploy target: Vercel or any Docker host
 
 ### API map
 
