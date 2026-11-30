@@ -2,69 +2,151 @@
 
 **Modern Agri-Network for Digital Invoicing**
 
-Voice-first bookkeeping for Indian fruit & flower wholesale vendors.
+Voice-first bookkeeping for Indian fruit, flower, and dairy wholesale vendors. Speak a sale, payment, stock update, or question — MANDI parses it, asks you to confirm, and saves it.
 
-**Phase 1 (this build):** username → onboard → Wispr Flow dictation textbox → LLM parse → save to MongoDB → dashboard / ledger.
+---
 
-**Phase 2 (next):** natural-language Q&A chatbot over the same DB.
+## 1. Install
 
-## Stack
+### Prerequisites
 
-- Next.js 16 (App Router) — FE + API
-- MongoDB Atlas free tier
-- Wispr Flow (desktop hold-to-talk dictation) for speech-to-text into a textbox
-- OpenAI `gpt-4o-mini` for sale/payment extraction
-- Deploy target: Vercel Hobby
+| Requirement | Notes |
+|-------------|--------|
+| **Node.js 20+** | For running the app |
+| **MongoDB Atlas** (or local MongoDB) | Database |
+| **OpenAI API key** | For parsing speech into sales / answers |
+| **Wispr Flow** | Speech-to-text (outside the browser). Install on **Windows PC**, **Mac**, or **mobile** — [wisprflow.ai](https://wisprflow.ai) / your store listing |
 
-## Setup
+> MANDI does **not** record audio itself. Wispr Flow turns your speech into text in the page textbox. Without Wispr Flow installed and working on your device, voice entry will not work.
 
-1. Copy env file:
+### App setup
 
 ```bash
+# 1. Clone / open the project, then install deps
+npm install
+
+# 2. Create env file
 cp .env.local.example .env.local
 ```
 
-2. Fill in:
+Edit `.env.local`:
 
-- `MONGODB_URI` — Atlas connection string (DB name `mandi` is set in code)
-- `OPENAI_API_KEY` — for LLM parse
+```env
+MONGODB_URI=mongodb+srv://USER:PASSWORD@cluster.mongodb.net/mandi?retryWrites=true&w=majority
+OPENAI_API_KEY=sk-...
+```
 
-3. In Atlas: allow your IP (or `0.0.0.0/0` for hackathon) and create a user.
-
-4. Run:
+In MongoDB Atlas: allow your IP (or `0.0.0.0/0` for a hackathon) and create a DB user.
 
 ```bash
-npm install
+# 3. Start the app
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-- Enter a **username** (no password)
-- Or tap **Load demo data (@demo)** to seed sample sales
+First visit:
 
-## Voice flow
+1. Enter a **username** (no password)
+2. Complete onboard (language, business, commodities)
+3. Or tap **Load demo data (@demo)** to try with sample sales
 
-1. Home → focus the textbox
-2. Hold to talk (Wispr Flow) and speak Hinglish, e.g.  
-   `Ramesh ko 5 peti kela, 400 rupaye peti ke hisaab se diya. Payment baad mein karega.`
-3. Tap **Hisab nikaalo** (or Ctrl+Enter)
-4. Confirm card → **Haan, save**
-5. Dashboard / Ledger update
+---
 
-## API map
+## 2. How to use (voice)
+
+### Before you speak
+
+1. Install and sign in to **Wispr Flow** on the same PC, Mac, or phone you use for MANDI.
+2. Open MANDI → go to the **Speak** tab.
+3. Click once inside the **textbox** so it is focused (Wispr Flow types into the focused field).
+
+### Mic + Wispr Flow flow
+
+1. **Click the microphone button** in MANDI to start listening mode.
+2. **Activate Wispr Flow** the way your device is set up — usually **hold Caps Lock** (Windows / Mac), or your Wispr Flow shortcut / on-screen control on mobile.
+3. **Speak** your sale, payment, stock change, or question.
+4. When you finish talking, **release** Caps Lock / stop Wispr Flow so the text appears in the box.
+5. **Click the microphone button again** to stop listening and process.
+6. Review the confirm card → **Save** to update records (or cancel / edit if something is wrong).
+
+Tips:
+
+- You can also press **Ctrl+Enter** after the text is in the box to process without the mic toggle.
+- Speak Hindi, Marathi, Hinglish, English, or a mix — including romanized speech (e.g. `prathameshalaa`, `paac kg`).
+- Confirmations can be read aloud by the browser (TTS).
+
+---
+
+## 3. What you can do
+
+### Record a sale (payment pending or paid)
+
+Say who bought what, quantity, rate, and whether they paid.
+
+| Example | Meaning |
+|---------|---------|
+| `Ramesh ko 5 peti kela, 400 rupaye peti ke hisaab se diya. Payment baad mein karega.` | Sale to Ramesh — 5 crates banana @ ₹400, **payment not done** (pending) |
+| `Suresh ko 10 kg apple diya, 50 rupaye kilo, usne cash de diya.` | Sale to Suresh — paid in full |
+| `paac kg Apple prathameshalaa pannaas rupaye prati kilocyaa hishobaane vikale.` | Marathi: 5 kg apple to Prathamesh @ ₹50/kg, pending |
+| `Ganesh ko 2 peti seb, Nandan ko 3 peti kela, dono pending.` | **Two buyers** in one utterance — two separate sales |
+
+### Mark / record payment
+
+| Example | Meaning |
+|---------|---------|
+| `Ramesh ne 2000 rupaye de diya.` | Payment received from Ramesh |
+| `Suresh ka payment aa gaya, poora clear.` | Clear / reduce outstanding for Suresh |
+
+### Update inventory (stock in)
+
+| Example | Meaning |
+|---------|---------|
+| `Inventory mein 50 kg apple add karo.` | Restock +50 kg apple |
+| `Stock badhao — 20 peti kela.` | Add 20 crates banana to stock |
+| `Aaj 100 liter doodh aaya.` | Restock milk |
+
+### Ask questions (no save — answers + charts)
+
+| Example | Meaning |
+|---------|---------|
+| `Aaj ka hisab kya hai?` / `What is today’s summary?` | Today’s sales, cash in, pending |
+| `Kitna pending hai?` | Outstanding payments |
+| `Apple ka stock kitna bacha?` | Inventory left for apple |
+| `Ramesh ka kitna baaki hai?` | One buyer’s outstanding |
+
+### Tabs in the app
+
+| Tab | Use |
+|-----|-----|
+| **Speak** | Dictate sales, payments, stock, or questions |
+| **Today** | Dashboard — sales, collected, pending |
+| **Stock** | Inventory quantities |
+| **Ledger** | Transaction history / search |
+
+---
+
+## Stack (for developers)
+
+- Next.js 16 (App Router) — frontend + API
+- MongoDB — vendors, buyers, transactions, inventory
+- Wispr Flow — speech → text into the textbox
+- OpenAI `gpt-4o-mini` — parse + ask
+- Deploy target: Vercel
+
+### API map
 
 | Route | Purpose |
 |-------|---------|
 | `GET/POST /api/vendor` | Vendor profile by username |
+| `POST /api/voice/handle` | Dictate → parse sale/ask → structured result |
 | `POST /api/voice/parse` | Dictated text → structured sale/payment |
-| `GET/POST /api/transactions` | Ledger CRUD |
+| `GET/POST /api/transactions` | Ledger |
 | `GET /api/dashboard` | Today’s summary |
-| `POST /api/seed` | Demo fruit/flower data |
+| `POST /api/seed` | Demo data |
 
-## Notes
+### Notes
 
 - Identity = `username` in `localStorage` (`mandi_username`)
-- Browser TTS speaks confirmations (`hi-IN`)
-- Without `OPENAI_API_KEY`, parse falls back to a simple Hinglish regex
-- Speech-to-text is handled by Wispr Flow outside the app (no Whisper API)
+- Without `OPENAI_API_KEY`, parse falls back to a limited offline parser
+- Speech-to-text is **only** via Wispr Flow (no Whisper API inside MANDI)
