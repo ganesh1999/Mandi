@@ -9,17 +9,23 @@ import {
   Keyboard,
   Loader2,
   MessageCircleQuestion,
-  Sparkles,
+  Mic,
+  Square,
   TrendingUp,
 } from "lucide-react";
 import { AnswerPanel } from "@/components/AnswerPanel";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmCard } from "@/components/ConfirmCard";
+import { useI18n } from "@/components/LanguageProvider";
 import { getUsername } from "@/lib/session";
+import { speakText } from "@/lib/speak";
 import type { AskAnswer, DashboardSummary, ParsedBatch } from "@/lib/types";
+
+type ListenMode = "idle" | "caps" | "mic";
 
 export default function HomePage() {
   const router = useRouter();
+  const { t, lang, refreshFromVendor } = useI18n();
   const [username, setU] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -29,7 +35,15 @@ export default function HomePage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [dictationText, setDictationText] = useState("");
+  const [listenMode, setListenMode] = useState<ListenMode>("idle");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const listenModeRef = useRef<ListenMode>("idle");
+  const finishingRef = useRef(false);
+
+  const setMode = useCallback((mode: ListenMode) => {
+    listenModeRef.current = mode;
+    setListenMode(mode);
+  }, []);
 
   useEffect(() => {
     const u = getUsername();
@@ -38,7 +52,8 @@ export default function HomePage() {
       return;
     }
     setU(u);
-  }, [router]);
+    void refreshFromVendor();
+  }, [router, refreshFromVendor]);
 
   const loadSummary = useCallback(async (u: string) => {
     try {
@@ -54,49 +69,134 @@ export default function HomePage() {
     if (username) void loadSummary(username);
   }, [username, loadSummary]);
 
-  useEffect(() => {
-    if (!batch && !answer && !parsing) {
-      textareaRef.current?.focus();
-    }
-  }, [batch, answer, parsing]);
+  const clearDictation = useCallback(() => {
+    setDictationText("");
+    if (textareaRef.current) textareaRef.current.value = "";
+  }, []);
 
-  async function handleTranscript(text: string) {
-    if (!username) return;
-    setTranscript(text);
-    setBatch(null);
-    setAnswer(null);
-    setParsing(true);
-    try {
-      const res = await fetch("/api/voice/handle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript: text, username }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed");
+  const focusHiddenField = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, []);
 
-      if (data.mode === "ask") {
-        setAnswer(data.answer);
-        speak(data.answer?.spokenText || "");
-      } else {
-        setBatch(data.parsed);
-        speak(data.parsed?.confirmationText || "");
+  const handleTranscript = useCallback(
+    async (text: string) => {
+      if (!username) return;
+      setTranscript(text);
+      setBatch(null);
+      setAnswer(null);
+      setParsing(true);
+      try {
+        const res = await fetch("/api/voice/handle", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transcript: text, username, language: lang }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed");
+
+        if (data.mode === "ask") {
+          setAnswer(data.answer);
+          speakText(data.answer?.spokenText || "", lang);
+        } else {
+          setBatch(data.parsed);
+          speakText(data.parsed?.confirmationText || "", lang);
+        }
+      } catch (e) {
+        setToast(e instanceof Error ? e.message : t("somethingWrong"));
+      } finally {
+        setParsing(false);
       }
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : "Failed");
-    } finally {
-      setParsing(false);
-    }
-  }
+    },
+    [username, lang, t]
+  );
 
-  function submitDictation() {
-    const text = dictationText.trim();
-    if (!text) return;
-    void handleTranscript(text);
+  const finishListening = useCallback(() => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+
+    const raw = (textareaRef.current?.value || "").trim();
+    setMode("idle");
+    clearDictation();
+
+    if (raw) {
+      void handleTranscript(raw);
+    }
+
+    window.setTimeout(() => {
+      finishingRef.current = false;
+    }, 200);
+  }, [clearDictation, handleTranscript, setMode]);
+
+  const startListening = useCallback(
+    (mode: "caps" | "mic") => {
+      if (finishingRef.current) return;
+      if (listenModeRef.current !== "idle") return;
+      clearDictation();
+      setMode(mode);
+      requestAnimationFrame(() => focusHiddenField());
+    },
+    [clearDictation, focusHiddenField, setMode]
+  );
+
+  const showComposer = !batch && !answer && !parsing;
+  const listening = listenMode !== "idle";
+
+  useEffect(() => {
+    if (!showComposer) return;
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.code !== "CapsLock" && e.key !== "CapsLock") return;
+      if (e.repeat) return;
+      if (listenModeRef.current === "mic") return;
+      startListening("caps");
+    }
+
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code !== "CapsLock" && e.key !== "CapsLock") return;
+      if (listenModeRef.current !== "caps") return;
+      finishListening();
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [showComposer, startListening, finishListening]);
+
+  useEffect(() => {
+    if (!listening || !showComposer) return;
+    const id = window.setInterval(() => {
+      if (document.activeElement !== textareaRef.current) {
+        focusHiddenField();
+      }
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [listening, showComposer, focusHiddenField]);
+
+  function toggleMicFallback() {
+    if (listenModeRef.current === "mic") {
+      finishListening();
+      return;
+    }
+    if (listenModeRef.current === "caps") return;
+    startListening("mic");
   }
 
   async function confirmSave() {
     if (!username || !batch?.entries.length || !transcript) return;
+    const savable = batch.entries.filter((e) => {
+      if (e.intent === "unknown") return false;
+      if (e.intent === "restock") return e.items.length > 0;
+      return Boolean(e.buyerName?.trim()) && (e.intent === "sale" || e.intent === "payment");
+    });
+    if (!savable.length) return;
+
     setSaving(true);
     try {
       const res = await fetch("/api/transactions", {
@@ -105,7 +205,7 @@ export default function HomePage() {
         body: JSON.stringify({
           username,
           rawTranscript: transcript,
-          transactions: batch.entries.map((entry) => ({
+          transactions: savable.map((entry) => ({
             type:
               entry.intent === "payment"
                 ? "payment"
@@ -122,27 +222,25 @@ export default function HomePage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Save failed");
+      if (!res.ok) throw new Error(data.error || t("saveFailed"));
 
-      const total = batch.entries
+      const total = savable
         .filter((e) => e.intent !== "restock")
         .reduce(
           (sum, e) => sum + Number(e.totalAmount || e.amountPaid || 0),
           0
         );
       const warnings: string[] = Array.isArray(data.warnings) ? data.warnings : [];
-      const msg = `${data.count || batch.entries.length} entries saved${
-        total ? `. Total ₹${total.toLocaleString("en-IN")}` : ""
-      }`;
-      const spoken = warnings.length ? `${msg}. Dhyan: ${warnings.join(". ")}` : msg;
+      const msg = `${data.count || batch.entries.length} · ₹${total.toLocaleString("en-IN")}`;
+      const spoken = warnings.length ? `${msg}. ${warnings.join(". ")}` : msg;
       setToast(warnings.length ? `${msg} · ${warnings[0]}` : msg);
-      speak(spoken);
+      speakText(spoken, lang);
       setTranscript(null);
       setBatch(null);
-      setDictationText("");
+      clearDictation();
       await loadSummary(username);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "Save failed");
+      setToast(e instanceof Error ? e.message : t("saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -152,84 +250,91 @@ export default function HomePage() {
     setTranscript(null);
     setBatch(null);
     setAnswer(null);
+    setMode("idle");
+    clearDictation();
   }
 
   if (!username) return null;
 
-  const showComposer = !batch && !answer && !parsing;
-
   return (
     <AppShell username={username}>
       <div className="mb-4 grid grid-cols-3 gap-2">
-        <Stat
-          label="Sales"
-          value={summary?.totalSales}
-          Icon={TrendingUp}
-          className="anim-fade-up"
-        />
-        <Stat
-          label="Cash in"
-          value={summary?.totalCollected}
-          Icon={Banknote}
-          className="anim-fade-up anim-delay-1"
-        />
-        <Stat
-          label="Pending"
-          value={summary?.totalPending}
-          Icon={Clock3}
-          className="anim-fade-up anim-delay-2"
-        />
+        <Stat label={t("sales")} value={summary?.totalSales} Icon={TrendingUp} className="anim-fade-up" />
+        <Stat label={t("cashIn")} value={summary?.totalCollected} Icon={Banknote} className="anim-fade-up anim-delay-1" />
+        <Stat label={t("pending")} value={summary?.totalPending} Icon={Clock3} className="anim-fade-up anim-delay-2" />
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center gap-5 py-2">
         {showComposer ? (
-          <div className="anim-fade-up w-full space-y-3">
-            <div className="text-center">
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--mandi-green)] text-white shadow-md">
-                <Keyboard className="h-7 w-7 text-white" strokeWidth={2.25} />
-              </div>
-              <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--mandi-ink)]">
-                Bol ke likho / poochho
-              </h1>
-              <p className="mt-1 text-sm text-[var(--mandi-muted)]">
-                Sale bhi, sawal bhi — Caps Lock se dictate
-              </p>
-            </div>
-
+          <div className="anim-fade-up w-full space-y-4">
             <textarea
               ref={textareaRef}
               value={dictationText}
               onChange={(e) => setDictationText(e.target.value)}
-              rows={5}
-              autoFocus
-              className="w-full resize-none rounded-2xl border border-[var(--mandi-border)] bg-white p-4 text-base leading-relaxed shadow-sm outline-none ring-[var(--mandi-green)] transition focus:ring-2"
-              placeholder="Sale: Ganesh ko 5 kg sef...  ·  Sawal: Aaj ka hisab? Apple kitne beche?"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                  e.preventDefault();
-                  submitDictation();
-                }
-              }}
+              aria-hidden="true"
+              tabIndex={-1}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
             />
 
-            <button
-              type="button"
-              disabled={!dictationText.trim()}
-              onClick={submitDictation}
-              className="btn-primary inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-base shadow-sm"
-            >
-              <Sparkles className="h-4 w-4 text-white" />
-              <span className="text-white">Samjho</span>
-            </button>
+            <div className="text-center">
+              <h1 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[var(--mandi-ink)]">
+                {t("speakTitle")}
+              </h1>
+            </div>
 
-            <div className="rounded-2xl bg-[var(--mandi-chip)] px-3 py-2 text-xs text-[var(--mandi-muted)]">
+            <div className="rounded-2xl border-2 border-dashed border-[var(--mandi-green)] bg-[var(--mandi-chip)] px-4 py-4 text-center">
+              <Keyboard className="mx-auto h-8 w-8 text-[var(--mandi-green)]" />
+              <p className="mt-2 font-[family-name:var(--font-display)] text-lg font-bold text-[var(--mandi-ink)]">
+                {t("capsHintTitle")}
+              </p>
+              <p className="mt-1 text-sm text-[var(--mandi-muted)]">
+                {t("capsHintBody")}
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={toggleMicFallback}
+                aria-label={listening ? "Stop" : "Start"}
+                className={`relative flex h-36 w-36 items-center justify-center rounded-full shadow-lg transition active:scale-95 ${
+                  listening
+                    ? "bg-[var(--mandi-danger)] anim-pulse-soft"
+                    : "bg-[var(--mandi-green)] hover:brightness-110"
+                }`}
+              >
+                {listening ? (
+                  <Square className="h-10 w-10 text-white" fill="currentColor" />
+                ) : (
+                  <Mic className="h-12 w-12 text-white" strokeWidth={2.25} />
+                )}
+              </button>
+
+              <p className="max-w-xs text-center text-sm font-medium text-[var(--mandi-muted)]">
+                {listenMode === "caps"
+                  ? t("listeningCaps")
+                  : listenMode === "mic"
+                    ? t("listeningMic")
+                    : t("micFallbackHint")}
+              </p>
+
+              {listening && dictationText.trim() ? (
+                <p className="line-clamp-3 w-full rounded-xl bg-white/80 px-3 py-2 text-center text-sm italic text-[var(--mandi-ink)] ring-1 ring-[var(--mandi-border)]">
+                  “{dictationText.trim()}”
+                </p>
+              ) : null}
+            </div>
+
+            <div className="rounded-2xl bg-white px-3 py-2 text-xs text-[var(--mandi-muted)] ring-1 ring-[var(--mandi-border)]">
               <p className="inline-flex items-center gap-1 font-semibold text-[var(--mandi-ink)]">
                 <MessageCircleQuestion className="h-3.5 w-3.5" />
-                Examples
+                {t("examples")}
               </p>
-              <p className="mt-1">“Aaj ka kya hisab hai?”</p>
-              <p>“Apple kitne beche?” · “Apple kise kise liya?”</p>
-              <p>“Pending payment kitna hai?”</p>
+              <p className="mt-1">{t("exampleSale")}</p>
+              <p>{t("exampleAsk")}</p>
             </div>
           </div>
         ) : null}
@@ -237,9 +342,7 @@ export default function HomePage() {
         {parsing ? (
           <div className="anim-fade-in flex flex-col items-center gap-3 py-10 text-[var(--mandi-muted)]">
             <Loader2 className="anim-spin h-8 w-8 text-[var(--mandi-green)]" />
-            <p className="anim-pulse-soft text-sm font-medium">
-              AI soch raha hai...
-            </p>
+            <p className="anim-pulse-soft text-sm font-medium">{t("thinking")}</p>
           </div>
         ) : null}
 
@@ -258,11 +361,8 @@ export default function HomePage() {
           <AnswerPanel
             transcript={transcript}
             answer={answer}
-            onDismiss={() => {
-              resetAll();
-              setDictationText("");
-            }}
-            onSpeak={() => speak(answer.spokenText)}
+            onDismiss={resetAll}
+            onSpeak={() => speakText(answer.spokenText, lang)}
           />
         ) : null}
       </div>
@@ -276,7 +376,7 @@ export default function HomePage() {
             className="ml-1 underline text-white"
             onClick={() => setToast(null)}
           >
-            OK
+            {t("ok")}
           </button>
         </div>
       ) : null}
@@ -308,13 +408,4 @@ function Stat({
       </p>
     </div>
   );
-}
-
-function speak(text: string) {
-  if (typeof window === "undefined" || !text || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "hi-IN";
-  u.rate = 1;
-  window.speechSynthesis.speak(u);
 }

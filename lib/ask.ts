@@ -1,12 +1,14 @@
 import { getOpenAI } from "./openai";
 import { resolveCommodity } from "./commodities";
 import { istDayBounds } from "./date";
+import { t } from "./i18n";
 import { listInventory } from "./inventory";
 import { buyers, transactions } from "./mongodb";
 import type {
   AskAnswer,
   AskQueryType,
   AnswerWidget,
+  LanguageCode,
   TransactionDoc,
 } from "./types";
 
@@ -217,40 +219,43 @@ function looksLikeCommand(t: string): boolean {
 
 export async function executeAsk(
   username: string,
-  plan: AskPlan
+  plan: AskPlan,
+  lang: LanguageCode = "en"
 ): Promise<AskAnswer> {
   const commodity = plan.commodity ? resolveCommodity(plan.commodity) : null;
 
   switch (plan.queryType) {
     case "today_summary":
-      return todaySummary(username);
+      return todaySummary(username, lang);
     case "commodity_sold":
-      return commoditySold(username, commodity || "apple", plan.period);
+      return commoditySold(username, commodity || "apple", plan.period, lang);
     case "commodity_by_buyer":
-      return commodityByBuyer(username, commodity || "apple", plan.period);
+      return commodityByBuyer(username, commodity || "apple", plan.period, lang);
     case "pending_payments":
-      return pendingPayments(username);
+      return pendingPayments(username, lang);
     case "buyer_outstanding":
-      return buyerOutstanding(username, plan.buyerName || "Buyer");
+      return buyerOutstanding(username, plan.buyerName || "Buyer", lang);
     case "inventory_status":
-      return inventoryStatus(username, commodity);
+      return inventoryStatus(username, commodity, lang);
     default:
       return {
         queryType: "unknown",
-        title: "Samajh nahi aaya",
-        spokenText:
-          "Sawal samajh nahi aaya. Aaj ka hisab, apple kitne beche, ya pending kitna poochho.",
+        title: t(lang, "askUnknownTitle"),
+        spokenText: t(lang, "askUnknownSpoken"),
         widgets: [
           {
             type: "note",
-            text: "Try: “Aaj ka hisab?”, “Apple kitne beche?”, “Pending kitna?”, “Apple kise kise liya?”",
+            text: t(lang, "askUnknownHint"),
           },
         ],
       };
   }
 }
 
-async function todaySummary(username: string): Promise<AskAnswer> {
+async function todaySummary(
+  username: string,
+  lang: LanguageCode
+): Promise<AskAnswer> {
   const { start, end, dateKey } = istDayBounds();
   const tx = (await (await transactions())
     .find({ username, createdAt: { $gte: start, $lte: end } })
@@ -317,11 +322,17 @@ async function todaySummary(username: string): Promise<AskAnswer> {
     widgets.push({ type: "bars", title: "Commodity-wise sales", items: bars });
   }
 
-  const spokenText = `Aaj ${dateKey} ka hisab: sales ₹${fmt(totalSales)}, cash ₹${fmt(collected)}, pending ₹${fmt(pending)}. ${tx.length} entries.`;
+  const spokenText = t(lang, "askTodaySpoken", {
+    date: dateKey,
+    sales: fmt(totalSales),
+    cash: fmt(collected),
+    pending: fmt(pending),
+    count: tx.length,
+  });
 
   return {
     queryType: "today_summary",
-    title: `Aaj ka hisab · ${dateKey}`,
+    title: `${t(lang, "todayTitle")} · ${dateKey}`,
     spokenText,
     widgets,
   };
@@ -330,7 +341,8 @@ async function todaySummary(username: string): Promise<AskAnswer> {
 async function commoditySold(
   username: string,
   commodity: string,
-  period: "today" | "all"
+  period: "today" | "all",
+  lang: LanguageCode
 ): Promise<AskAnswer> {
   const filter: Record<string, unknown> = { username, type: "sale" };
   if (period === "today") {
@@ -355,13 +367,20 @@ async function commoditySold(
   const mainUnit =
     [...unitCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "kg";
 
-  const spokenText = period === "today"
-    ? `Aaj ${commodity} ${qty} ${mainUnit} becha, takriban ₹${fmt(amount)}.`
-    : `Kul ${commodity} ${qty} ${mainUnit} becha, ₹${fmt(amount)}.`;
+  const spokenText = t(
+    lang,
+    period === "today" ? "askCommodityTodaySpoken" : "askCommodityAllSpoken",
+    {
+      commodity,
+      qty,
+      unit: mainUnit,
+      amount: fmt(amount),
+    }
+  );
 
   return {
     queryType: "commodity_sold",
-    title: `${capitalize(commodity)} sales`,
+    title: `${capitalize(commodity)} · ${t(lang, "sales")}`,
     spokenText,
     widgets: [
       {
@@ -395,7 +414,8 @@ async function commoditySold(
 async function commodityByBuyer(
   username: string,
   commodity: string,
-  period: "today" | "all"
+  period: "today" | "all",
+  lang: LanguageCode
 ): Promise<AskAnswer> {
   const filter: Record<string, unknown> = { username, type: "sale" };
   if (period === "today") {
@@ -430,15 +450,18 @@ async function commodityByBuyer(
 
   const spoken =
     rows.length === 0
-      ? `${commodity} kisi ne nahi liya is period mein.`
-      : `${commodity}: ${rows
-          .slice(0, 5)
-          .map((r) => `${r.buyer} ${r.quantity} ${r.unit}`)
-          .join(", ")}${rows.length > 5 ? " aur bhi" : ""}.`;
+      ? t(lang, "askCommodityNoBuyers", { commodity })
+      : t(lang, "askCommodityByBuyerSpoken", {
+          commodity,
+          list: rows
+            .slice(0, 5)
+            .map((r) => `${r.buyer} ${r.quantity} ${r.unit}`)
+            .join(", "),
+        });
 
   return {
     queryType: "commodity_by_buyer",
-    title: `${capitalize(commodity)} · buyer-wise`,
+    title: `${capitalize(commodity)} · ${t(lang, "buyer")}`,
     spokenText: spoken,
     widgets: [
       {
@@ -465,7 +488,10 @@ async function commodityByBuyer(
   };
 }
 
-async function pendingPayments(username: string): Promise<AskAnswer> {
+async function pendingPayments(
+  username: string,
+  lang: LanguageCode
+): Promise<AskAnswer> {
   const docs = await (await buyers())
     .find({ username, outstandingBalance: { $gt: 0 } })
     .sort({ outstandingBalance: -1 })
@@ -474,14 +500,17 @@ async function pendingPayments(username: string): Promise<AskAnswer> {
 
   return {
     queryType: "pending_payments",
-    title: "Pending / udhaar",
+    title: t(lang, "pending"),
     spokenText:
       docs.length === 0
-        ? "Koi pending payment nahi. Sab clear."
-        : `Kul pending ₹${fmt(total)}. ${docs
-            .slice(0, 5)
-            .map((d) => `${d.name} ₹${fmt(d.outstandingBalance)}`)
-            .join(", ")}.`,
+        ? t(lang, "askPendingClear")
+        : t(lang, "askPendingSpoken", {
+            total: fmt(total),
+            list: docs
+              .slice(0, 5)
+              .map((d) => `${d.name} ₹${fmt(d.outstandingBalance)}`)
+              .join(", "),
+          }),
     widgets: [
       {
         type: "stats",
@@ -513,7 +542,8 @@ async function pendingPayments(username: string): Promise<AskAnswer> {
 
 async function buyerOutstanding(
   username: string,
-  buyerName: string
+  buyerName: string,
+  lang: LanguageCode
 ): Promise<AskAnswer> {
   const buyer = await (await buyers()).findOne({
     username,
@@ -525,22 +555,22 @@ async function buyerOutstanding(
 
   return {
     queryType: "buyer_outstanding",
-    title: `${name} · pending`,
+    title: `${name} · ${t(lang, "pending")}`,
     spokenText: buyer
-      ? `${name} ka baaki ₹${fmt(bal)} hai.`
-      : `${buyerName} buyer list mein nahi mila.`,
+      ? t(lang, "askBuyerPendingSpoken", { name, amount: fmt(bal) })
+      : t(lang, "askBuyerMissing", { name: buyerName }),
     widgets: [
       {
         type: "stats",
-        items: [{ label: "Outstanding", value: bal, format: "inr" }],
+        items: [{ label: t(lang, "pending"), value: bal, format: "inr" }],
       },
       {
         type: "note",
         text: buyer
           ? bal > 0
-            ? "Pending hai — payment entry se clear kar sakte ho."
-            : "Balance clear hai."
-          : "Naya naam pehle sale se create hota hai.",
+            ? t(lang, "askBuyerPendingNote")
+            : t(lang, "allClear")
+          : t(lang, "askBuyerMissingNote"),
       },
     ],
   };
@@ -548,7 +578,8 @@ async function buyerOutstanding(
 
 async function inventoryStatus(
   username: string,
-  commodity: string | null
+  commodity: string | null,
+  lang: LanguageCode
 ): Promise<AskAnswer> {
   const rows = await listInventory(username);
   const filtered = commodity
@@ -558,14 +589,14 @@ async function inventoryStatus(
   if (!filtered.length) {
     return {
       queryType: "inventory_status",
-      title: "Stock",
+      title: t(lang, "stockTitle"),
       spokenText: commodity
-        ? `${commodity} inventory mein nahi hai.`
-        : "Inventory empty hai.",
+        ? t(lang, "askStockMissing", { commodity })
+        : t(lang, "stockEmpty"),
       widgets: [
         {
           type: "note",
-          text: "Stock tab se add karo, ya bol ke restock karo.",
+          text: t(lang, "stockEmpty"),
         },
       ],
     };
@@ -578,8 +609,10 @@ async function inventoryStatus(
 
   return {
     queryType: "inventory_status",
-    title: commodity ? `${capitalize(commodity)} stock` : "Inventory",
-    spokenText: `Stock: ${spoken}.`,
+    title: commodity
+      ? `${capitalize(commodity)} · ${t(lang, "stockTitle")}`
+      : t(lang, "stockTitle"),
+    spokenText: t(lang, "askStockSpoken", { list: spoken }),
     widgets: [
       {
         type: "bars",

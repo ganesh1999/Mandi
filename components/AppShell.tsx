@@ -9,14 +9,8 @@ import {
   Mic,
   Warehouse,
 } from "lucide-react";
-import { clearUsername } from "@/lib/session";
-
-const links = [
-  { href: "/home", label: "Bol", Icon: Mic },
-  { href: "/dashboard", label: "Aaj", Icon: CalendarDays },
-  { href: "/inventory", label: "Stock", Icon: Warehouse },
-  { href: "/ledger", label: "Hisab", Icon: BookOpen },
-];
+import { useI18n } from "@/components/LanguageProvider";
+import { clearLanguage, clearUsername } from "@/lib/session";
 
 export function AppShell({
   children,
@@ -27,9 +21,18 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
+
+  const links = [
+    { href: "/home", label: t("navSpeak"), Icon: Mic },
+    { href: "/dashboard", label: t("navToday"), Icon: CalendarDays },
+    { href: "/inventory", label: t("navStock"), Icon: Warehouse },
+    { href: "/ledger", label: t("navLedger"), Icon: BookOpen },
+  ];
 
   function switchProfile() {
     clearUsername();
+    clearLanguage();
     router.replace("/");
   }
 
@@ -42,7 +45,7 @@ export function AppShell({
               MANDI
             </p>
             <p className="max-w-[12rem] truncate text-[10px] leading-tight text-[var(--mandi-muted)]">
-              Modern Agri-Network for Digital Invoicing
+              {t("tagline")}
             </p>
             {username ? (
               <p className="mt-0.5 truncate text-xs font-medium text-[var(--mandi-muted)]">
@@ -54,10 +57,10 @@ export function AppShell({
             type="button"
             onClick={switchProfile}
             className="btn-secondary inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs"
-            aria-label="Switch profile"
+            aria-label={t("switch")}
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={2.25} />
-            Switch
+            {t("switch")}
           </button>
         </div>
       </header>
@@ -93,7 +96,9 @@ export function AppShell({
                     }`}
                     strokeWidth={active ? 2.5 : 2}
                   />
-                  <span className={active ? "text-white" : undefined}>{l.label}</span>
+                  <span className={active ? "text-white" : undefined}>
+                    {l.label}
+                  </span>
                 </Link>
               </li>
             );

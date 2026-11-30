@@ -2,19 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useI18n } from "@/components/LanguageProvider";
 import { defaultUnitFor, resolveCommodity } from "@/lib/commodities";
+import { LANGUAGE_OPTIONS } from "@/lib/i18n";
 import { getUsername } from "@/lib/session";
 import type { LanguageCode } from "@/lib/types";
-
-const LANGS: { code: LanguageCode; label: string }[] = [
-  { code: "hi", label: "Hindi / Hinglish" },
-  { code: "mr", label: "Marathi" },
-  { code: "gu", label: "Gujarati" },
-  { code: "kn", label: "Kannada" },
-  { code: "te", label: "Telugu" },
-  { code: "ta", label: "Tamil" },
-  { code: "en", label: "English" },
-];
 
 const DEFAULT_COMMODITIES = [
   "banana",
@@ -29,9 +21,10 @@ type StockMap = Record<string, { quantity: string; unit: string }>;
 
 export default function OnboardPage() {
   const router = useRouter();
+  const { t, setLang, lang } = useI18n();
   const [username, setU] = useState<string | null>(null);
   const [step, setStep] = useState(0);
-  const [language, setLanguage] = useState<LanguageCode>("hi");
+  const [language, setLanguage] = useState<LanguageCode>(lang || "en");
   const [name, setName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [marketLocation, setMarketLocation] = useState("");
@@ -100,7 +93,7 @@ export default function OnboardPage() {
   async function finish() {
     if (!username) return;
     if (!selected.length) {
-      setError("Kam se kam 1 commodity chuniye");
+      setError(t("pickCommodity"));
       return;
     }
     setSaving(true);
@@ -126,10 +119,11 @@ export default function OnboardPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Save failed");
+      if (!res.ok) throw new Error(data.error || t("saveFailed"));
+      setLang(language);
       router.push("/home");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed");
+      setError(e instanceof Error ? e.message : t("saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -143,24 +137,27 @@ export default function OnboardPage() {
         MANDI
       </p>
       <p className="mt-1 text-xs font-medium text-[var(--mandi-muted)]">
-        Modern Agri-Network for Digital Invoicing
+        {t("tagline")}
       </p>
       <p className="mt-2 text-sm text-[var(--mandi-muted)]">
-        Welcome @{username} · Step {step + 1}/3
+        {t("onboardWelcome", { user: username, step: step + 1 })}
       </p>
 
       {step === 0 ? (
         <section className="mt-8">
-          <h1 className="text-2xl font-bold">Kaunsi bhasha?</h1>
+          <h1 className="text-2xl font-bold">{t("whichLanguage")}</h1>
           <p className="mt-1 text-sm text-[var(--mandi-muted)]">
-            Voice aur replies isi language mein
+            {t("languageHelp")}
           </p>
           <div className="mt-5 grid gap-2">
-            {LANGS.map((l) => (
+            {LANGUAGE_OPTIONS.map((l) => (
               <button
                 key={l.code}
                 type="button"
-                onClick={() => setLanguage(l.code)}
+                onClick={() => {
+                  setLanguage(l.code);
+                  setLang(l.code);
+                }}
                 className={`h-14 rounded-2xl border text-left px-4 font-semibold ${
                   language === l.code
                     ? "border-[var(--mandi-green)] bg-[var(--mandi-chip)]"
@@ -176,22 +173,22 @@ export default function OnboardPage() {
             onClick={() => setStep(1)}
             className="btn-primary mt-6 h-14 w-full rounded-2xl text-base"
           >
-            <span className="text-white">Aage</span>
+            <span className="text-white">{t("next")}</span>
           </button>
         </section>
       ) : null}
 
       {step === 1 ? (
         <section className="mt-8 space-y-4">
-          <h1 className="text-2xl font-bold">Aapka business</h1>
-          <Field label="Aapka naam" value={name} onChange={setName} />
+          <h1 className="text-2xl font-bold">{t("yourBusiness")}</h1>
+          <Field label={t("yourName")} value={name} onChange={setName} />
           <Field
-            label="Dukan / business naam"
+            label={t("shopName")}
             value={businessName}
             onChange={setBusinessName}
           />
           <Field
-            label="Mandi / market"
+            label={t("market")}
             value={marketLocation}
             onChange={setMarketLocation}
             placeholder="e.g. APMC Vashi"
@@ -202,14 +199,14 @@ export default function OnboardPage() {
               onClick={() => setStep(0)}
               className="btn-secondary h-14 flex-1 rounded-2xl"
             >
-              Peeche
+              {t("back")}
             </button>
             <button
               type="button"
               onClick={() => setStep(2)}
               className="btn-primary h-14 flex-1 rounded-2xl"
             >
-              <span className="text-white">Aage</span>
+              <span className="text-white">{t("next")}</span>
             </button>
           </div>
         </section>
@@ -217,9 +214,9 @@ export default function OnboardPage() {
 
       {step === 2 ? (
         <section className="mt-8 flex min-h-0 flex-1 flex-col">
-          <h1 className="text-2xl font-bold">Stock kya hai?</h1>
+          <h1 className="text-2xl font-bold">{t("stockWhat")}</h1>
           <p className="mt-1 text-sm text-[var(--mandi-muted)]">
-            Commodity chuno aur abhi kitna stock hai woh likho
+            {t("stockHelp")}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {[...new Set([...DEFAULT_COMMODITIES, ...selected])].map((c) => {
@@ -242,7 +239,7 @@ export default function OnboardPage() {
             <input
               value={customItem}
               onChange={(e) => setCustomItem(e.target.value)}
-              placeholder="Aur add karein (e.g. tomato)"
+              placeholder={t("addMore")}
               className="h-12 flex-1 rounded-xl border border-[var(--mandi-border)] px-3"
             />
             <button
@@ -255,7 +252,7 @@ export default function OnboardPage() {
               }}
               className="h-12 rounded-xl bg-[var(--mandi-chip)] px-4 font-semibold"
             >
-              Add
+              {t("add")}
             </button>
           </div>
 
@@ -307,7 +304,7 @@ export default function OnboardPage() {
                 onClick={() => setStep(1)}
                 className="btn-secondary h-14 flex-1 rounded-2xl"
               >
-                Peeche
+                {t("back")}
               </button>
               <button
                 type="button"
@@ -316,7 +313,7 @@ export default function OnboardPage() {
                 className="btn-primary h-14 flex-1 rounded-2xl"
               >
                 <span className="text-white">
-                  {saving ? "Saving..." : "Bol pe jao"}
+                  {saving ? t("saving") : t("goSpeak")}
                 </span>
               </button>
             </div>

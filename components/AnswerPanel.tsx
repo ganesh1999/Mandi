@@ -1,6 +1,7 @@
 "use client";
 
 import { Volume2, X } from "lucide-react";
+import { useI18n } from "@/components/LanguageProvider";
 import type { AnswerWidget, AskAnswer } from "@/lib/types";
 
 export function AnswerPanel({
@@ -14,11 +15,12 @@ export function AnswerPanel({
   onDismiss: () => void;
   onSpeak: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="anim-fade-up w-full space-y-3 pb-2">
       <div className="rounded-2xl border border-[var(--mandi-border)] bg-white p-4 shadow-sm">
         <p className="text-xs uppercase tracking-wide text-[var(--mandi-muted)]">
-          Sawal
+          {t("question")}
         </p>
         <p className="mt-1 text-sm italic text-[var(--mandi-ink)]">
           &ldquo;{transcript}&rdquo;
@@ -34,7 +36,7 @@ export function AnswerPanel({
             className="btn-primary inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm"
           >
             <Volume2 className="h-4 w-4 text-white" />
-            <span className="text-white">Phir suno</span>
+            <span className="text-white">{t("hearAgain")}</span>
           </button>
           <button
             type="button"
@@ -42,7 +44,7 @@ export function AnswerPanel({
             className="btn-secondary inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm"
           >
             <X className="h-4 w-4" />
-            Band
+            {t("close")}
           </button>
         </div>
       </div>

@@ -3,10 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, Loader2, Sparkles, UserRound } from "lucide-react";
-import { getUsername, setUsername } from "@/lib/session";
+import { useI18n } from "@/components/LanguageProvider";
+import { isLanguageCode } from "@/lib/i18n";
+import { getUsername, setLanguage, setUsername } from "@/lib/session";
+import type { LanguageCode } from "@/lib/types";
 
 export default function EntryPage() {
   const router = useRouter();
+  const { t, setLang } = useI18n();
   const [username, setUser] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +28,7 @@ export default function EntryPage() {
   async function continueAs(name: string) {
     const clean = name.trim().toLowerCase().replace(/\s+/g, "");
     if (!clean) {
-      setError("Username likhiye");
+      setError(t("usernameRequired"));
       return;
     }
     setLoading(true);
@@ -35,6 +39,11 @@ export default function EntryPage() {
       if (!res.ok) throw new Error(data.error || "Failed");
 
       setUsername(clean);
+      if (data.vendor?.language && isLanguageCode(data.vendor.language)) {
+        const lang = data.vendor.language as LanguageCode;
+        setLanguage(lang);
+        setLang(lang);
+      }
 
       if (!data.vendor) {
         router.push("/onboard");
@@ -42,7 +51,7 @@ export default function EntryPage() {
         router.push("/home");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(e instanceof Error ? e.message : t("somethingWrong"));
     } finally {
       setLoading(false);
     }
@@ -60,9 +69,11 @@ export default function EntryPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Seed failed");
       setUsername("demo");
+      setLanguage("hi");
+      setLang("hi");
       router.push("/dashboard");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Demo seed failed — check MongoDB URI");
+      setError(e instanceof Error ? e.message : t("demoFailed"));
     } finally {
       setLoading(false);
     }
@@ -83,19 +94,19 @@ export default function EntryPage() {
           MANDI
         </p>
         <p className="mt-2 text-sm font-semibold leading-snug text-[var(--mandi-ink)]">
-          Modern Agri-Network for Digital Invoicing
+          {t("tagline")}
         </p>
         <p className="mt-3 text-lg leading-snug text-[var(--mandi-ink)]">
-          Awaaz se hisab. Auction ke beech, 10 second mein sale likho.
+          {t("loginHero")}
         </p>
         <p className="mt-2 text-sm text-[var(--mandi-muted)]">
-          No password — sirf username. Data usi naam pe save hoga.
+          {t("loginSub")}
         </p>
       </div>
 
       <label className="anim-fade-up anim-delay-1 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--mandi-muted)]">
         <UserRound className="h-4 w-4" />
-        Username
+        {t("username")}
       </label>
       <input
         value={username}
@@ -123,7 +134,7 @@ export default function EntryPage() {
           <Loader2 className="anim-spin h-5 w-5 text-white" />
         ) : (
           <>
-            <span className="text-white">Chalo shuru karein</span>
+            <span className="text-white">{t("start")}</span>
             <ArrowRight className="h-5 w-5 text-white" />
           </>
         )}
@@ -136,7 +147,7 @@ export default function EntryPage() {
         className="btn-secondary anim-fade-up anim-delay-3 mt-3 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl"
       >
         <Sparkles className="h-4 w-4" />
-        Load demo data (@demo)
+        {t("loadDemo")}
       </button>
     </div>
   );

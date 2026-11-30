@@ -5,15 +5,17 @@ import {
   executeAsk,
   looksLikeQuestion,
 } from "@/lib/ask";
+import { isLanguageCode } from "@/lib/i18n";
 import { listInventory } from "@/lib/inventory";
 import { buyers, vendors } from "@/lib/mongodb";
 import {
   parseTranscript,
   parseTranscriptFallback,
 } from "@/lib/parse-transaction";
+import type { LanguageCode } from "@/lib/types";
 
 /**
- * Single Bol entrypoint:
+ * Single Speak entrypoint:
  * - questions → structured ask answer (widgets + TTS)
  * - commands → parsed batch for confirm/save
  * LLM never writes Mongo queries; TypeScript does fixed ops.
@@ -35,10 +37,16 @@ export async function POST(req: NextRequest) {
 
     let knownBuyers: string[] = [];
     let knownCommodities: string[] = [];
+    let language: LanguageCode = isLanguageCode(body.language)
+      ? body.language
+      : "en";
 
     try {
       const vendor = await (await vendors()).findOne({ username });
       knownCommodities = vendor?.commodities || [];
+      if (vendor?.language && isLanguageCode(vendor.language)) {
+        language = vendor.language;
+      }
       const buyerDocs = await (await buyers())
         .find({ username })
         .project({ name: 1 })
@@ -66,11 +74,12 @@ export async function POST(req: NextRequest) {
         plan = classifyAskFallback(transcript);
       }
 
-      const answer = await executeAsk(username, plan);
+      const answer = await executeAsk(username, plan, language);
       return NextResponse.json({
         mode: "ask",
         transcript,
         answer,
+        language,
       });
     }
 
@@ -93,7 +102,8 @@ export async function POST(req: NextRequest) {
           transcript,
           knownBuyers,
           knownCommodities,
-          inventorySummary
+          inventorySummary,
+          language
         );
       } else {
         parsed = parseTranscriptFallback(transcript);
@@ -102,20 +112,21 @@ export async function POST(req: NextRequest) {
       parsed = parseTranscriptFallback(transcript);
     }
 
-    // If parse looked empty/unknown but text was question-like, fall through to ask
     if (
       (!parsed.entries.length ||
         parsed.entries.every((e) => e.intent === "unknown")) &&
-      /kitna|kitne|hisab|pending|beche|becha|stock/i.test(transcript)
+      /kitna|kitne|hisab|pending|beche|becha|stock|how much|summary|sold/i.test(
+        transcript
+      )
     ) {
       const plan = classifyAskFallback(transcript);
-      const answer = await executeAsk(username, plan);
-      return NextResponse.json({ mode: "ask", transcript, answer });
+      const answer = await executeAsk(username, plan, language);
+      return NextResponse.json({ mode: "ask", transcript, answer, language });
     }
 
     if (!parsed.entries.length) {
       return NextResponse.json(
-        { error: "Samajh nahi aaya. Sale boliye ya sawal poochho." },
+        { error: "Could not understand. Speak a sale or ask a question." },
         { status: 422 }
       );
     }
@@ -124,6 +135,7 @@ export async function POST(req: NextRequest) {
       mode: "command",
       transcript,
       parsed,
+      language,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Handle failed";

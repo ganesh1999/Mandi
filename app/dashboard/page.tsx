@@ -11,10 +11,12 @@ import {
   Wallet,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { useI18n } from "@/components/LanguageProvider";
 import { getUsername } from "@/lib/session";
 import type { DashboardSummary } from "@/lib/types";
 
 export default function DashboardPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [username, setU] = useState<string | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -61,10 +63,10 @@ export default function DashboardPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-2xl text-[var(--mandi-green)]">
-            Aaj ka hisab
+            {t("todayTitle")}
           </h1>
           <p className="text-sm text-[var(--mandi-muted)]">
-            {summary?.date || "—"} · {summary?.transactionCount || 0} entries
+            {summary?.date || "—"} · {summary?.transactionCount || 0} {t("entries")}
           </p>
         </div>
         <button
@@ -73,14 +75,14 @@ export default function DashboardPage() {
           className="btn-secondary inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "anim-spin" : ""}`} />
-          Refresh
+          {t("refresh")}
         </button>
       </div>
 
       {loading && !summary ? (
         <div className="flex items-center gap-2 py-8 text-[var(--mandi-muted)]">
           <Loader2 className="anim-spin h-5 w-5" />
-          Loading...
+          {t("loading")}
         </div>
       ) : null}
       {error ? (
@@ -90,13 +92,13 @@ export default function DashboardPage() {
       {summary ? (
         <div className="space-y-4 pb-2">
           <div className="grid grid-cols-2 gap-3">
-            <BigStat label="Total sales" value={summary.totalSales} accent Icon={Package} />
-            <BigStat label="Collected" value={summary.totalCollected} Icon={Banknote} />
-            <BigStat label="Pending (all)" value={summary.totalPending} Icon={Wallet} />
+            <BigStat label={t("totalSales")} value={summary.totalSales} accent Icon={Package} />
+            <BigStat label={t("collected")} value={summary.totalCollected} Icon={Banknote} />
+            <BigStat label={t("pendingAll")} value={summary.totalPending} Icon={Wallet} />
             <BigStat
-              label="Net today"
+              label={t("netToday")}
               value={summary.totalCollected}
-              sub="cash received"
+              sub={t("cashReceived")}
               Icon={Banknote}
             />
           </div>
@@ -104,11 +106,11 @@ export default function DashboardPage() {
           <section className="anim-fade-up rounded-2xl bg-white p-4 shadow-sm ring-1 ring-[var(--mandi-border)]">
             <h2 className="inline-flex items-center gap-2 font-bold">
               <Package className="h-4 w-4 text-[var(--mandi-green)]" />
-              Commodity-wise
+              {t("commodityWise")}
             </h2>
             {summary.commodityBreakdown.length === 0 ? (
               <p className="mt-2 text-sm text-[var(--mandi-muted)]">
-                Abhi koi sale nahi
+                {t("noSalesYet")}
               </p>
             ) : (
               <ul className="mt-3 space-y-3">
@@ -135,10 +137,10 @@ export default function DashboardPage() {
           <section className="anim-fade-up anim-delay-1 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-[var(--mandi-border)]">
             <h2 className="inline-flex items-center gap-2 font-bold">
               <Users className="h-4 w-4 text-[var(--mandi-green)]" />
-              Buyer outstanding
+              {t("buyerOutstanding")}
             </h2>
             {summary.buyerOutstanding.length === 0 ? (
-              <p className="mt-2 text-sm text-[var(--mandi-muted)]">Sab clear</p>
+              <p className="mt-2 text-sm text-[var(--mandi-muted)]">{t("allClear")}</p>
             ) : (
               <ul className="mt-3 divide-y divide-[var(--mandi-border)]">
                 {summary.buyerOutstanding.map((b) => (
@@ -157,7 +159,7 @@ export default function DashboardPage() {
           </section>
 
           <section className="anim-fade-up anim-delay-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-[var(--mandi-border)]">
-            <h2 className="font-bold">Recent</h2>
+            <h2 className="font-bold">{t("recent")}</h2>
             <ul className="mt-3 space-y-3">
               {summary.recentTransactions.map((tx, i) => (
                 <li

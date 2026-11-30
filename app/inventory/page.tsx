@@ -10,11 +10,13 @@ import {
   Warehouse,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { useI18n } from "@/components/LanguageProvider";
 import { defaultUnitFor, resolveCommodity } from "@/lib/commodities";
 import { getUsername } from "@/lib/session";
 import type { InventoryItem } from "@/lib/types";
 
 export default function InventoryPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [username, setU] = useState<string | null>(null);
   const [rows, setRows] = useState<InventoryItem[]>([]);
@@ -118,10 +120,10 @@ export default function InventoryPage() {
         <div>
           <h1 className="inline-flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl text-[var(--mandi-green)]">
             <Warehouse className="h-6 w-6" />
-            Stock
+            {t("stockTitle")}
           </h1>
           <p className="text-sm text-[var(--mandi-muted)]">
-            Inventory — seb/sef/safarchand sab apple pe map hote hain
+            {t("stockSubtitle")}
           </p>
         </div>
         <button
@@ -130,13 +132,13 @@ export default function InventoryPage() {
           className="btn-secondary inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm"
         >
           <RefreshCw className={`h-4 w-4 ${loading ? "anim-spin" : ""}`} />
-          Refresh
+          {t("refresh")}
         </button>
       </div>
 
       <div className="anim-fade-up rounded-2xl border border-[var(--mandi-border)] bg-white p-3 shadow-sm">
         <p className="mb-2 text-sm font-semibold text-[var(--mandi-muted)]">
-          Add / set stock
+          {t("addSetStock")}
         </p>
         <div className="flex flex-col gap-2">
           <input
@@ -146,7 +148,7 @@ export default function InventoryPage() {
               const c = resolveCommodity(e.target.value);
               if (c && c !== "unknown") setUnit(defaultUnitFor(c));
             }}
-            placeholder="Commodity (apple / sef / milk)"
+            placeholder={t("commodityPlaceholder")}
             className="h-11 rounded-xl border border-[var(--mandi-border)] px-3"
           />
           <div className="flex gap-2">
@@ -156,7 +158,7 @@ export default function InventoryPage() {
               step="any"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="Qty"
+              placeholder={t("qty")}
               className="h-11 w-full rounded-xl border border-[var(--mandi-border)] px-3"
             />
             <select
@@ -180,7 +182,9 @@ export default function InventoryPage() {
             className="btn-primary inline-flex h-11 items-center justify-center gap-2 rounded-xl"
           >
             <Plus className="h-4 w-4 text-white" />
-            <span className="text-white">{saving ? "Saving..." : "Save stock"}</span>
+            <span className="text-white">
+              {saving ? t("saving") : t("saveStock")}
+            </span>
           </button>
         </div>
       </div>
@@ -188,7 +192,7 @@ export default function InventoryPage() {
       {loading ? (
         <div className="mt-4 flex items-center gap-2 text-[var(--mandi-muted)]">
           <Loader2 className="anim-spin h-4 w-4" />
-          Loading...
+          {t("loading")}
         </div>
       ) : null}
       {error ? (
@@ -211,7 +215,7 @@ export default function InventoryPage() {
                   {row.commodity}
                 </p>
                 <p className="mt-1 text-sm text-[var(--mandi-muted)]">
-                  Unit: {row.unit}
+                  {t("unit")}: {row.unit}
                 </p>
               </div>
               <p className="text-xl font-bold text-[var(--mandi-ink)]">
@@ -243,7 +247,7 @@ export default function InventoryPage() {
         ))}
         {!loading && rows.length === 0 ? (
           <p className="anim-fade-in py-8 text-center text-sm text-[var(--mandi-muted)]">
-            Abhi stock empty hai — upar se add karo ya bol ke restock karo
+            {t("stockEmpty")}
           </p>
         ) : null}
       </ul>

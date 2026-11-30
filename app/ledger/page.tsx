@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Package, Search, Wallet } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { useI18n } from "@/components/LanguageProvider";
 import { getUsername } from "@/lib/session";
 import type { Transaction } from "@/lib/types";
 
 export default function LedgerPage() {
+  const { t } = useI18n();
   const router = useRouter();
   const [username, setU] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -52,7 +54,7 @@ export default function LedgerPage() {
   return (
     <AppShell username={username}>
       <h1 className="font-[family-name:var(--font-display)] text-2xl text-[var(--mandi-green)]">
-        Hisab / Ledger
+        {t("ledgerTitle")}
       </h1>
 
       <div className="relative mt-3">
@@ -60,7 +62,7 @@ export default function LedgerPage() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search buyer, commodity..."
+          placeholder={t("searchPlaceholder")}
           className="h-12 w-full rounded-2xl border border-[var(--mandi-border)] bg-white py-2 pl-10 pr-4 outline-none transition focus:ring-2 focus:ring-[var(--mandi-green)]"
         />
       </div>
@@ -68,7 +70,7 @@ export default function LedgerPage() {
       {loading ? (
         <div className="mt-4 flex items-center gap-2 text-[var(--mandi-muted)]">
           <Loader2 className="anim-spin h-4 w-4" />
-          Loading...
+          {t("loading")}
         </div>
       ) : null}
       {error ? (
@@ -92,7 +94,12 @@ export default function LedgerPage() {
                   ) : (
                     <Package className="h-4 w-4 text-[var(--mandi-green)]" />
                   )}
-                  {tx.type === "payment" ? "Payment" : "Sale"} · {tx.buyerName}
+                  {tx.type === "payment"
+                    ? t("paymentType")
+                    : tx.type === "restock"
+                      ? t("restock")
+                      : t("sale")}{" "}
+                  · {tx.buyerName}
                 </p>
                 <p className="mt-0.5 text-xs text-[var(--mandi-muted)]">
                   {tx.createdAt
@@ -124,7 +131,7 @@ export default function LedgerPage() {
         ))}
         {!loading && rows.length === 0 ? (
           <p className="anim-fade-in py-8 text-center text-sm text-[var(--mandi-muted)]">
-            Koi transaction nahi — Bol tab se pehli sale bolo
+            {t("noTransactions")}
           </p>
         ) : null}
       </ul>

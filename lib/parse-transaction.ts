@@ -1,85 +1,150 @@
+import { LANGUAGE_NAME } from "./i18n";
 import { getOpenAI } from "./openai";
 import { resolveCommodity } from "./commodities";
-import type { ParsedBatch, ParsedSale, PaymentStatus, TransactionItem } from "./types";
+import type {
+  LanguageCode,
+  ParsedBatch,
+  ParsedSale,
+  PaymentStatus,
+  TransactionItem,
+} from "./types";
 
-const SYSTEM = `You are MANDI (Modern Agri-Network for Digital Invoicing), a bookkeeping + inventory assistant for Indian wholesale fruit/flower/dairy vendors.
-Vendors speak Hindi, Hinglish, Marathi, or mix English commodity names with local language.
-A single transcript often contains MULTIPLE sales, payments, AND inventory restocks. Split each into its own entry.
+/** OpenAI strict JSON schema — LLM owns multilingual extraction */
+const PARSE_JSON_SCHEMA = {
+  name: "mandi_parse_batch",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["entries", "confirmationText", "confidence"],
+    properties: {
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: [
+            "intent",
+            "buyerName",
+            "items",
+            "totalAmount",
+            "paymentStatus",
+            "amountPaid",
+            "missingFields",
+            "confirmationText",
+            "confidence",
+          ],
+          properties: {
+            intent: {
+              type: "string",
+              enum: ["sale", "payment", "restock", "unknown"],
+            },
+            buyerName: { type: ["string", "null"] },
+            items: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: [
+                  "commodity",
+                  "quantity",
+                  "unit",
+                  "unitPrice",
+                  "lineTotal",
+                  "pricePending",
+                ],
+                properties: {
+                  commodity: { type: "string" },
+                  quantity: { type: "number" },
+                  unit: { type: "string" },
+                  unitPrice: { type: ["number", "null"] },
+                  lineTotal: { type: ["number", "null"] },
+                  pricePending: { type: "boolean" },
+                },
+              },
+            },
+            totalAmount: { type: ["number", "null"] },
+            paymentStatus: {
+              type: "string",
+              enum: ["paid", "pending", "partial"],
+            },
+            amountPaid: { type: ["number", "null"] },
+            missingFields: {
+              type: "array",
+              items: { type: "string" },
+            },
+            confirmationText: { type: "string" },
+            confidence: {
+              type: "string",
+              enum: ["high", "medium", "low"],
+            },
+          },
+        },
+      },
+      confirmationText: { type: "string" },
+      confidence: {
+        type: "string",
+        enum: ["high", "medium", "low"],
+      },
+    },
+  },
+} as const;
 
-Rules:
-- Always return an "entries" array.
-- intent values: sale | payment | restock | unknown
-- One buyer sale = one sale entry. Never merge different buyers.
-- Restock / stock-in phrases (no buyer): "inventory badhao", "stock badhao", "improve inventory", "add stock", "aur aa gaya", "naya maal", "sef 20 kg aur", "doodh 10 liter add" → intent=restock, buyerName=null, items=[{commodity, quantity, unit}]
-- Commodity aliases MUST canonicalize:
-  seb/sef/safarchand/safed chand/apple → apple
-  kela/kele/banana → banana
-  aam/mango → mango
-  doodh/dudh/milk → milk
-  genda/marigold → marigold
-  gulaab/rose → rose
-  gajar/carrot → carrot
-- Prefer knownCommodities / inventoryCommodities names when matching aliases.
-- Units: milk → liter; fruits veggies → kg unless peti/crate/box/bunch said
-- Sale: compute lineTotal = quantity * unitPrice when both known
-- If price missing: unitPrice/lineTotal null, pricePending true, missingFields includes unitPrice
-- paymentStatus per sale: paid | pending | partial
-- "payment sab kar diya" / "sab ne de diya" → all sale entries paid
+function buildSystem(replyLanguage: LanguageCode) {
+  const langName = LANGUAGE_NAME[replyLanguage];
+  return `You are MANDI, a bookkeeping + inventory parser for Indian wholesale vendors.
+Vendors dictate in Hindi, Marathi, Gujarati, Kannada, Telugu, Tamil, English, Hinglish, or mixed — including romanized speech (e.g. "prathameshalaa", "paac kg").
+
+Your job: convert ONE transcript into structured JSON. You understand meaning across languages; do NOT rely on English-only keywords.
+
+Core rules:
+- Always return "entries" (one entry per sale, payment, or restock). Never merge different buyers.
+- intent: sale | payment | restock | unknown (lowercase only)
+- Restock / stock-in (no buyer): buyerName=null, items with commodity/qty/unit
+- Sales: extract buyerName whenever a person is the recipient/customer of goods — in ANY language or case form
+- Buyer names often appear with case/dative endings or particles. Strip grammar endings and return the PERSON name only:
+  examples: prathameshalaa→Prathamesh, गणेशला→गणेश, Ramesh ko→Ramesh, Suresh ne→Suresh, Name sathi→Name
+- Prefer matching knownBuyers when the spoken name is clearly the same person (ignore minor spelling)
+- Commodities: map aliases to canonical English keys (seb/apple→apple, kela→banana, aam→mango, doodh→milk, genda→marigold, gulaab→rose, gajar→carrot). Prefer knownCommodities / inventory names when matching.
+- Spoken numbers (paac/paanch=5, pannaas/pannas=50, das=10, etc.) → Arabic numerals
+- Units: milk→liter; fruits/veg→kg unless peti/crate/box/bunch said
+- Sale: lineTotal = quantity * unitPrice when both known; totalAmount = sum of lineTotals
+- Missing price → unitPrice/lineTotal null, pricePending true, missingFields includes "unitPrice"
+- Missing buyer on sale/payment → missingFields includes "buyerName"
+- paymentStatus: paid | pending | partial. Global "all paid" → all sales paid
 - Pure payment: intent=payment, amountPaid set, items=[]
-- Mixed example: "Ganesh ko 5 kg sef diya, aur inventory mein sef 20 kg aur add karo"
-  → sale for Ganesh (apple 5kg) + restock (apple +20kg)
-- confirmationText: short Hindi/Hinglish summary for TTS
-- confidence: low if unclear
+- confirmationText (batch + each entry): short TTS summary in ${langName}
+- confidence: high|medium|low
 
-Return ONLY valid JSON matching the schema.`;
+Return ONLY JSON matching the schema.`;
+}
 
 export async function parseTranscript(
   transcript: string,
   knownBuyers: string[] = [],
   knownCommodities: string[] = [],
-  inventorySummary: { commodity: string; quantity: number; unit: string }[] = []
+  inventorySummary: { commodity: string; quantity: number; unit: string }[] = [],
+  replyLanguage: LanguageCode = "en"
 ): Promise<ParsedBatch> {
   const openai = getOpenAI();
 
   const completion = await openai.chat.completions.create({
     model: "gpt-4o-mini",
-    temperature: 0.1,
-    response_format: { type: "json_object" },
+    temperature: 0,
+    response_format: {
+      type: "json_schema",
+      json_schema: PARSE_JSON_SCHEMA,
+    },
     messages: [
-      { role: "system", content: SYSTEM },
+      { role: "system", content: buildSystem(replyLanguage) },
       {
         role: "user",
         content: JSON.stringify({
           transcript,
+          replyLanguage: LANGUAGE_NAME[replyLanguage],
           knownBuyers,
           knownCommodities,
           inventory: inventorySummary,
-          schema: {
-            entries: [
-              {
-                intent: "sale | payment | restock | unknown",
-                buyerName: "string|null",
-                items: [
-                  {
-                    commodity: "string (canonical: apple|banana|mango|milk|...)",
-                    quantity: "number",
-                    unit: "string (kg|liter|peti|crate|box|bunch)",
-                    unitPrice: "number|null",
-                    lineTotal: "number|null",
-                    pricePending: "boolean",
-                  },
-                ],
-                totalAmount: "number|null",
-                paymentStatus: "paid|pending|partial",
-                amountPaid: "number|null",
-                missingFields: ["string"],
-                confirmationText: "string",
-                confidence: "high|medium|low",
-              },
-            ],
-            confirmationText: "string",
-            confidence: "high|medium|low",
-          },
         }),
       },
     ],
@@ -129,13 +194,22 @@ function normalizeBatch(data: Record<string, unknown>): ParsedBatch {
 }
 
 function normalizeParsed(data: Record<string, unknown>): ParsedSale {
+  const intentRaw = String(data.intent || "")
+    .trim()
+    .toLowerCase();
   const intent =
-    data.intent === "sale" ||
-    data.intent === "payment" ||
-    data.intent === "restock" ||
-    data.intent === "unknown"
-      ? data.intent
-      : "unknown";
+    intentRaw === "sale" ||
+    intentRaw === "payment" ||
+    intentRaw === "restock" ||
+    intentRaw === "unknown"
+      ? (intentRaw as ParsedSale["intent"])
+      : Array.isArray(data.items) && (data.items as unknown[]).length
+        ? data.buyerName
+          ? "sale"
+          : "restock"
+        : data.amountPaid != null || data.buyerName
+          ? "payment"
+          : "unknown";
 
   const itemsRaw = Array.isArray(data.items) ? data.items : [];
   const items: TransactionItem[] = itemsRaw.map((item) => {
@@ -195,16 +269,34 @@ function normalizeParsed(data: Record<string, unknown>): ParsedSale {
         : null
       : Number(data.amountPaid);
 
+  const buyerRaw =
+    data.buyerName === null || data.buyerName === undefined
+      ? ""
+      : String(data.buyerName).trim();
+  const buyerName =
+    !buyerRaw || /^null$/i.test(buyerRaw) || buyerRaw === "-"
+      ? null
+      : capitalizeName(buyerRaw);
+
+  const missingFields = Array.isArray(data.missingFields)
+    ? data.missingFields.map(String)
+    : [];
+  if (
+    (intent === "sale" || intent === "payment") &&
+    !buyerName &&
+    !missingFields.includes("buyerName")
+  ) {
+    missingFields.push("buyerName");
+  }
+
   return {
     intent,
-    buyerName: data.buyerName ? String(data.buyerName) : null,
+    buyerName,
     items,
     totalAmount,
     paymentStatus,
     amountPaid,
-    missingFields: Array.isArray(data.missingFields)
-      ? data.missingFields.map(String)
-      : [],
+    missingFields,
     confirmationText: String(
       data.confirmationText || "Samajh gaya. Confirm karein?"
     ),
@@ -217,7 +309,7 @@ function normalizeParsed(data: Record<string, unknown>): ParsedSale {
   };
 }
 
-/** Offline fallback when OPENAI_API_KEY missing */
+/** Minimal offline parse when OPENAI_API_KEY is missing — not language-complete */
 export function parseTranscriptFallback(transcript: string): ParsedBatch {
   const restockHit =
     /inventory|stock|badhao|improve|add\s+(karo|kar)|aur\s+aa|naya\s+maal/i.test(
@@ -258,21 +350,13 @@ export function parseTranscriptFallback(transcript: string): ParsedBatch {
       amountPaid: null,
       missingFields: quantity ? [] : ["quantity"],
       confirmationText: `Inventory: ${commodity} +${quantity} ${unit}. Confirm karein?`,
-      confidence: "medium",
+      confidence: "low",
     };
 
-    // Also try to pull sale chunks from same transcript
-    const salePart = transcript
-      .replace(/[^.]*(inventory|stock|badhao|improve)[^.]*\.?/gi, " ")
-      .trim();
-    const entries: ParsedSale[] = [entry];
-    if (/ko\b/i.test(salePart)) {
-      entries.push(...splitSalesFallback(salePart, false));
-    }
     return {
-      entries,
-      confirmationText: entries.map((e) => e.confirmationText).join(" "),
-      confidence: "medium",
+      entries: [entry],
+      confirmationText: entry.confirmationText,
+      confidence: "low",
     };
   }
 
@@ -286,7 +370,7 @@ export function parseTranscriptFallback(transcript: string): ParsedBatch {
     return {
       entries: [single],
       confirmationText: single.confirmationText,
-      confidence: single.confidence,
+      confidence: "low",
     };
   }
 
@@ -295,7 +379,7 @@ export function parseTranscriptFallback(transcript: string): ParsedBatch {
     confirmationText:
       entries.map((e) => e.confirmationText.replace(/ Confirm karein\?$/, "")).join(" ") +
       " Confirm karein?",
-    confidence: entries.some((e) => e.confidence === "low") ? "low" : "medium",
+    confidence: "low",
   };
 }
 
@@ -365,6 +449,8 @@ function parseSingleFallback(transcript: string, forcePaid = false): ParsedSale 
   const unitPrice = priceMatch
     ? Number(priceMatch[1] || priceMatch[3] || 0) || null
     : null;
+  const buyerName = buyerMatch?.[1] ? capitalizeName(buyerMatch[1]) : null;
+
   const isPayment =
     /de diya|payment|jama|paid|diya hai/.test(text) &&
     /ne\b/.test(text) &&
@@ -374,27 +460,27 @@ function parseSingleFallback(transcript: string, forcePaid = false): ParsedSale 
     const amt = Number(text.match(/₹?\s*(\d+)/)?.[1] || 0);
     return {
       intent: "payment",
-      buyerName: buyerMatch?.[1] ? capitalize(buyerMatch[1]) : null,
+      buyerName,
       items: [],
       totalAmount: amt,
       paymentStatus: "partial",
       amountPaid: amt,
-      missingFields: buyerMatch ? [] : ["buyerName"],
-      confirmationText: `${capitalize(buyerMatch?.[1] || "Buyer")} se ₹${amt} mile. Confirm karein?`,
-      confidence: "medium",
+      missingFields: buyerName ? [] : ["buyerName"],
+      confirmationText: `${buyerName || "Buyer"} se ₹${amt} mile. Confirm karein?`,
+      confidence: "low",
     };
   }
 
   const lineTotal = unitPrice !== null && quantity ? quantity * unitPrice : null;
   const missing: string[] = [];
-  if (!buyerMatch) missing.push("buyerName");
+  if (!buyerName) missing.push("buyerName");
   if (unitPrice === null) missing.push("unitPrice");
 
   const paymentStatus: PaymentStatus = forcePaid ? "paid" : "pending";
 
   return {
     intent: "sale",
-    buyerName: buyerMatch?.[1] ? capitalize(buyerMatch[1]) : null,
+    buyerName,
     items: [
       {
         commodity,
@@ -409,13 +495,14 @@ function parseSingleFallback(transcript: string, forcePaid = false): ParsedSale 
     paymentStatus,
     amountPaid: paymentStatus === "paid" ? lineTotal : null,
     missingFields: missing,
-    confirmationText: `${capitalize(buyerMatch?.[1] || "Buyer")} — ${quantity} ${unit} ${commodity}${
+    confirmationText: `${buyerName || "Buyer"} — ${quantity} ${unit} ${commodity}${
       unitPrice ? ` @ ₹${unitPrice}` : " (price pending)"
     }${lineTotal ? ` = ₹${lineTotal}` : ""}. Confirm karein?`,
-    confidence: missing.length ? "low" : "medium",
+    confidence: "low",
   };
 }
 
-function capitalize(s: string) {
+function capitalizeName(s: string) {
+  if (!s) return s;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
